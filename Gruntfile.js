@@ -3,10 +3,13 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
+const zlib = require("node:zlib");
 
 const webpack = require("webpack");
 const HtmlWebpackPlugin = require("html-webpack-plugin");
 const BundleAnalyzerPlugin = require("webpack-bundle-analyzer").BundleAnalyzerPlugin;
+const CompressionPlugin = require("compression-webpack-plugin");
+const MinimizerPlugin = require("minimizer-webpack-plugin");
 const glob = require("glob");
 
 const nodeFlags = "--no-warnings --no-deprecation";
@@ -61,6 +64,10 @@ module.exports = function (grunt) {
 
     grunt.registerTask("lint", "eslint");
 
+    grunt.registerTask("cleanbuild",
+        "Creates a production build without the zip, standalone HTML, bundle report, license files, gzip, brotli, or sha256 digest.",
+        ["clean:prod", "clean:config", "exec:generateConfig", "findModules", "webpack:cleanbuild", "chmod"]);
+
     grunt.registerTask("findModules",
         "Finds all generated modules and updates the entry point list for Webpack",
         function (arg1, arg2) {
@@ -68,10 +75,11 @@ module.exports = function (grunt) {
 
             grunt.log.writeln(`Found ${Object.keys(moduleEntryPoints).length} modules.`);
 
-            grunt.config.set("webpack.web.entry",
-                Object.assign({
-                    main: "./src/web/index.js"
-                }, moduleEntryPoints));
+            const entry = Object.assign({
+                main: "./src/web/index.js"
+            }, moduleEntryPoints);
+            grunt.config.set("webpack.web.entry", entry);
+            grunt.config.set("webpack.cleanbuild.entry", entry);
         });
 
     grunt.registerTask("calcDownloadHash", "Compute download hash", function () {
@@ -108,6 +116,30 @@ module.exports = function (grunt) {
     grunt.loadNpmTasks("grunt-zip");
 
 
+    /**
+     * Gzip and brotli copies of js, css, and html.
+     * Not used by cleanbuild. Tesseract traineddata is already a .gz file and is copied as-is.
+     */
+    function compressionPlugins() {
+        return [
+            new CompressionPlugin({
+                filename: "[path][base].gz",
+                algorithm: "gzip",
+                test: /\.(js|css|html)$/,
+            }),
+            new CompressionPlugin({
+                filename: "[path][base].br",
+                algorithm: "brotliCompress",
+                test: /\.(js|css|html)$/,
+                compressionOptions: {
+                    params: {
+                        [zlib.constants.BROTLI_PARAM_QUALITY]: 11,
+                    },
+                },
+            }),
+        ];
+    }
+
     // Project configuration
     const compileYear = grunt.template.today("UTC:yyyy"),
         compileTime = grunt.template.today("UTC:dd/mm/yyyy HH:MM:ss") + " UTC",
@@ -124,11 +156,47 @@ module.exports = function (grunt) {
         moduleEntryPoints = listEntryModules(),
         nodeConsumerTestPath = "~/tmp-cyberchef",
         /**
-         * Configuration for Webpack production build. Defined as a function so that it
-         * can be recalculated when new modules are generated.
+         * Configuration for a production webpack build.
+         * cleanbuild turns compression, the bundle analyzer, and license sidecars off.
+         *
+         * @param {boolean} compress
+         * @param {boolean} analyze
+         * @param {boolean} [extractLicenses] - Write *.LICENSE.txt and keep the download hash line
          */
-        webpackProdConf = () => {
-            return {
+        webpackWebConf = (compress, analyze, extractLicenses = true) => {
+            const plugins = [
+                new webpack.DefinePlugin(BUILD_CONSTANTS),
+                new HtmlWebpackPlugin({
+                    filename: "index.html",
+                    template: "./src/web/html/index.html",
+                    chunks: ["main"],
+                    compileYear: compileYear,
+                    compileTime: compileTime,
+                    version: version,
+                    latestReleaseVersion: pkg.version,
+                    downloadZipFilename: downloadZipFilename,
+                    showDownloadHash: extractLicenses,
+                    minify: {
+                        removeComments: true,
+                        collapseWhitespace: true,
+                        minifyJS: true,
+                        minifyCSS: true
+                    }
+                }),
+            ];
+
+            if (analyze) {
+                plugins.push(new BundleAnalyzerPlugin({
+                    analyzerMode: "static",
+                    reportFilename: "BundleAnalyzerReport.html",
+                    openAnalyzer: false,
+                    excludeAssets: /.*Worker.js/
+                }));
+            }
+
+            if (compress) plugins.push(...compressionPlugins());
+
+            const config = {
                 mode: "production",
                 target: "web",
                 entry: Object.assign({
@@ -146,32 +214,28 @@ module.exports = function (grunt) {
                         "./config/modules/OpModules.mjs": "./config/modules/Default.mjs"
                     }
                 },
-                plugins: [
-                    new webpack.DefinePlugin(BUILD_CONSTANTS),
-                    new HtmlWebpackPlugin({
-                        filename: "index.html",
-                        template: "./src/web/html/index.html",
-                        chunks: ["main"],
-                        compileYear: compileYear,
-                        compileTime: compileTime,
-                        version: version,
-                        latestReleaseVersion: pkg.version,
-                        downloadZipFilename: downloadZipFilename,
-                        minify: {
-                            removeComments: true,
-                            collapseWhitespace: true,
-                            minifyJS: true,
-                            minifyCSS: true
-                        }
-                    }),
-                    new BundleAnalyzerPlugin({
-                        analyzerMode: "static",
-                        reportFilename: "BundleAnalyzerReport.html",
-                        openAnalyzer: false,
-                        excludeAssets: /.*Worker.js/
-                    }),
-                ]
+                plugins
             };
+
+            // The default minimizer writes @license comments to *.LICENSE.txt.
+            // cleanbuild leaves those comments in the bundles instead.
+            // `passes: 2` is the compress setting webpack uses when it owns the minimizer.
+            if (!extractLicenses) {
+                config.optimization = {
+                    minimizer: [
+                        new MinimizerPlugin({
+                            extractComments: false,
+                            terserOptions: {
+                                compress: {
+                                    passes: 2
+                                }
+                            }
+                        })
+                    ]
+                };
+            }
+
+            return config;
         };
 
 
@@ -229,7 +293,8 @@ module.exports = function (grunt) {
         webpack: {
             options: webpackConfig,
             myConfig: webpackConfig,
-            web: webpackProdConf(),
+            web: webpackWebConf(true, true),
+            cleanbuild: webpackWebConf(false, false, false),
         },
         "webpack-dev-server": {
             options: webpackConfig,
@@ -261,7 +326,9 @@ module.exports = function (grunt) {
                         compileYear: compileYear,
                         compileTime: compileTime,
                         version: pkg.version,
-                    })
+                        latestReleaseVersion: pkg.version,
+                    }),
+                    ...compressionPlugins(),
                 ]
             }
         },

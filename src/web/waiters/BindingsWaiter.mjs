@@ -136,6 +136,10 @@ class BindingsWaiter {
                     e.preventDefault();
                     this.manager.input.changeTabRight();
                     break;
+                case "KeyH": // Toggle the top bar
+                    e.preventDefault();
+                    if (!e.repeat) this.toggleBanner();
+                    break;
                 default:
                     if (e.code.match(/Digit[0-9]/g)) { // Select nth operation
                         e.preventDefault();
@@ -156,6 +160,28 @@ class BindingsWaiter {
                     break;
             }
         }
+    }
+
+
+    /**
+     * Applies the saved top-bar visibility.
+     */
+    applySavedBanner() {
+        const hidden = this.app.options.showBanner === false;
+        document.documentElement.classList.toggle("banner-hidden", hidden);
+    }
+
+
+    /**
+     * Shows or hides the top bar and remembers the choice.
+     */
+    toggleBanner() {
+        const hidden = document.documentElement.classList.toggle("banner-hidden");
+        this.manager.options.updateOption("showBanner", !hidden);
+        this.applySavedBanner();
+        this.app.adjustComponentSizes();
+        this.manager.input.inputEditorView?.requestMeasure();
+        this.manager.output.outputEditorView?.requestMeasure();
     }
 
 
@@ -263,6 +289,11 @@ class BindingsWaiter {
             <td>Go to previous tab</td>
             <td>Ctrl+${modWinLin}+LeftArrow</td>
             <td>Ctrl+${modMac}+LeftArrow</td>
+        </tr>
+        <tr>
+            <td>Toggle the top bar</td>
+            <td>Ctrl+${modWinLin}+h</td>
+            <td>Ctrl+${modMac}+h</td>
         </tr>
         `;
     }

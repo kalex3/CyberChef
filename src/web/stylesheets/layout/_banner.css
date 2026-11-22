@@ -62,3 +62,11 @@
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+
+html.banner-hidden #banner {
+    display: none;
+}
+
+html.banner-hidden #workspace-wrapper {
+    top: 0;
+}
