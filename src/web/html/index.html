@@ -34,9 +34,13 @@
         <script type="application/javascript">
             "use strict";
 
-            // Load theme before the preloader is shown
+            // Load theme and top-bar state before the preloader is shown
             try {
-                document.querySelector(":root").className = (JSON.parse(localStorage.getItem("options")) || {}).theme;
+                var saved = JSON.parse(localStorage.getItem("options")) || {};
+                document.querySelector(":root").className = saved.theme;
+                if (saved.showBanner === false) {
+                    document.documentElement.classList.add("banner-hidden");
+                }
             } catch (err) {
                 // LocalStorage access is denied by security settings
             }
@@ -874,9 +878,11 @@
                             <li>The changelog for this version can be viewed <a href="https://github.com/gchq/CyberChef/blob/v<%= htmlWebpackPlugin.options.latestReleaseVersion %>/CHANGELOG.md">here</a></li>
                             <li>&copy; Crown Copyright 2016-<%= htmlWebpackPlugin.options.compileYear %></li>
                             <li>Released under the Apache Licence, Version 2.0</li>
+                            <% if (htmlWebpackPlugin.options.showDownloadHash !== false) { %>
                             <li>SHA256 hash: DOWNLOAD_HASH_PLACEHOLDER</li>
+                            <% } %>
                         </ul>
-                        <a href="<%= htmlWebpackPlugin.options.downloadZipFilename %>" download class="btn btn-outline-primary">Download ZIP file</a>
+                        <a href="https://github.com/kalex3/CyberChef/releases/tag/v<%= htmlWebpackPlugin.options.latestReleaseVersion %>" class="btn btn-outline-primary">Download ZIP file</a>
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-primary" data-dismiss="modal">Ok</button>

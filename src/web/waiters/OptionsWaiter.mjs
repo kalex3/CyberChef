@@ -51,6 +51,7 @@ class OptionsWaiter {
         // Initialise options
         this.setWordWrap();
         this.manager.ops.setCatCount();
+        this.manager.bindings.applySavedBanner();
     }
 
 
@@ -156,7 +157,10 @@ class OptionsWaiter {
      * @param (string} theme
      */
     changeTheme(theme) {
-        document.querySelector(":root").className = theme;
+        const root = document.documentElement;
+        const bannerHidden = root.classList.contains("banner-hidden");
+        root.className = theme;
+        if (bannerHidden) root.classList.add("banner-hidden");
 
         // Update theme selection
         const themeSelect = document.getElementById("theme");
@@ -164,7 +168,8 @@ class OptionsWaiter {
 
         if (!themeOption) {
             const preferredColorScheme = this.getPreferredColorScheme();
-            document.querySelector(":root").className = preferredColorScheme;
+            root.className = preferredColorScheme;
+            if (bannerHidden) root.classList.add("banner-hidden");
             themeOption = themeSelect.querySelector(`option[value="${preferredColorScheme}"]`);
         }
 
