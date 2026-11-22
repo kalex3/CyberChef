@@ -34,10 +34,17 @@
         <script type="application/javascript">
             "use strict";
 
-            // Load theme and top-bar state before the preloader is shown
+            // Load theme and top-bar state before the preloader is shown.
+            // A saved theme wins; otherwise follow the browser color scheme.
             try {
                 var saved = JSON.parse(localStorage.getItem("options")) || {};
-                document.querySelector(":root").className = saved.theme;
+                var theme = saved.theme;
+                if (!theme && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+                    theme = "dark";
+                }
+                if (theme) {
+                    document.documentElement.className = theme;
+                }
                 if (saved.showBanner === false) {
                     document.documentElement.classList.add("banner-hidden");
                 }
@@ -882,7 +889,7 @@
                             <li>SHA256 hash: DOWNLOAD_HASH_PLACEHOLDER</li>
                             <% } %>
                         </ul>
-                        <a href="https://github.com/kalex3/CyberChef/releases/tag/v<%= htmlWebpackPlugin.options.latestReleaseVersion %>" class="btn btn-outline-primary">Download ZIP file</a>
+                        <a href="https://github.com/gchq/CyberChef/releases/tag/v<%= htmlWebpackPlugin.options.latestReleaseVersion %>" class="btn btn-outline-primary">Download ZIP file</a>
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-primary" data-dismiss="modal">Ok</button>
